@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Verifies the built OFX bundle:  cmake -DBUILD_DIR=build -DCONFIG=Release -P scripts/verify_bundle.cmake
+# Checks: file exists, x64 PE, exports OfxGetNumberOfPlugins + OfxGetPlugin, bundle layout.
+if(NOT BUILD_DIR)
+    set(BUILD_DIR build)
+endif()
+if(NOT CONFIG)
+    set(CONFIG Release)
+endif()
+set(BUNDLE "${BUILD_DIR}/bundle/${CONFIG}/PocketGradeFree.ofx.bundle")
+set(BINARY "${BUNDLE}/Contents/Win64/PocketGradeFree.ofx")
+
+if(NOT EXISTS "${BINARY}")
+    message(FATAL_ERROR "FAIL: plugin binary missing: ${BINARY}")
+endif()
+file(SIZE "${BINARY}" _size)
+message(STATUS "Bundle layout OK: ${BINARY} (${_size} bytes)")
+
+# dumpbin.exe lives next to cl.exe; find cl.exe from the CMake cache.
+file(STRINGS "${BUILD_DIR}/CMakeCache.txt" _cl_line REGEX "^CMAKE_CXX_COMPILER:")
+string(REGEX REPLACE "^[^=]*=" "" _cl "${_cl_line}")
+get_filename_component(_tooldir "${_cl}" DIRECTORY)
+find_program(DUMPBIN dumpbin PATHS "${_tooldir}" NO_DEFAULT_PATH)
+if(NOT DUMPBIN)
+    message(FATAL_ERROR "FAIL: dumpbin.exe not found next to ${_cl}; cannot verify exports.")
+endif()
+
+execute_process(COMMAND "${DUMPBIN}" /exports "${BINARY}" OUTPUT_VARIABLE _exp RESULT_VARIABLE _rc)
+if(NOT _rc EQUAL 0)
+    message(FATAL_ERROR "FAIL: dumpbin /exports failed (${_rc})")
+endif()
+foreach(sym OfxGetNumberOfPlugins OfxGetPlugin)
+    if(_exp MATCHES "${sym}")
+        message(STATUS "Export present: ${sym}")
+    else()
+        message(FATAL_ERROR "FAIL: missing OFX export ${sym}\n${_exp}")
+    endif()
+endforeach()
+
+execute_process(COMMAND "${DUMPBIN}" /headers "${BINARY}" OUTPUT_VARIABLE _hdr)
+if(_hdr MATCHES "8664 machine \\(x64\\)")
+    message(STATUS "Architecture OK: x64")
+else()
+    message(FATAL_ERROR "FAIL: binary is not x64\n${_hdr}")
+endif()
+
+execute_process(COMMAND "${DUMPBIN}" /dependents "${BINARY}" OUTPUT_VARIABLE _dep)
+message(STATUS "Dependencies:\n${_dep}")
+if(_dep MATCHES "VCRUNTIME|MSVCP[0-9]")
+    message(WARNING "Binary depends on the dynamic VC++ runtime; target PCs may need the VC++ Redistributable.")
+endif()
+message(STATUS "VERIFY PASSED")

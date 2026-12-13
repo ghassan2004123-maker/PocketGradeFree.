@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# cmake -DBUILD_DIR=build -DCONFIG=Release -DVERSION=0.1.2 -P scripts/package.cmake
+if(NOT BUILD_DIR)
+    set(BUILD_DIR build)
+endif()
+if(NOT CONFIG)
+    set(CONFIG Release)
+endif()
+set(NAME "PocketGradeFree-${VERSION}-win64")
+set(STAGE "dist/${NAME}")
+file(REMOVE_RECURSE "${STAGE}")
+file(MAKE_DIRECTORY "${STAGE}")
+file(COPY "${BUILD_DIR}/bundle/${CONFIG}/PocketGradeFree.ofx.bundle" DESTINATION "${STAGE}")
+file(COPY "scripts/install.bat" "LICENSE" "THIRD_PARTY.md" "README.md" DESTINATION "${STAGE}")
+execute_process(COMMAND "${CMAKE_COMMAND}" -E tar cf "${CMAKE_CURRENT_LIST_DIR}/../dist/${NAME}.zip" --format=zip "${NAME}"
+                WORKING_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}/../dist" RESULT_VARIABLE _rc)
+if(NOT _rc EQUAL 0)
+    message(FATAL_ERROR "zip creation failed")
+endif()
+message(STATUS "Created dist/${NAME}.zip")
